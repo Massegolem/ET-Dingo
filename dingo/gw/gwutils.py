@@ -31,7 +31,17 @@ def get_extrinsic_prior_dict(extrinsic_prior):
     """Build dict for extrinsic prior by starting with
     default_extrinsic_dict, and overwriting every element for which
     extrinsic_prior is not default.
-    TODO: Move to dingo.gw.prior.py?"""
+    TODO: Move to dingo.gw.prior.py?
+
+    Raises if source_frame_mass_constraints is nested here: bilby would keep it as a
+    plain dict and silently ignore it, so the constraint would never be applied."""
+    if "source_frame_mass_constraints" in extrinsic_prior:
+        raise ValueError(
+            "source_frame_mass_constraints is nested under extrinsic_prior, where it "
+            "has no effect (bilby ignores it). Move it one level up, directly under "
+            "the data section of the train settings. A model whose metadata has it "
+            "here was trained on the unconstrained prior and must be retrained."
+        )
     extrinsic_prior_dict = default_extrinsic_dict.copy()
     for k, v in extrinsic_prior.items():
         if not isinstance(v, str) or v.lower() != "default":
@@ -74,7 +84,11 @@ def get_mismatch(a, b, domain, asd_file=None):
 
 
 def get_standardization_dict(
-    extrinsic_prior_dict, wfd, selected_parameters, transform=None
+    extrinsic_prior_dict,
+    wfd,
+    selected_parameters,
+    transform=None,
+    numerical_parameters=(),
 ):
     """
     Calculates the mean and standard deviation of parameters. This is needed for
@@ -90,6 +104,10 @@ def get_standardization_dict(
         Operator that will generate samples for parameters contained in
         selected_parameters that are not contained in the intrinsic or extrinsic prior.
         (E.g., H1_time, L1_time_proxy)
+    numerical_parameters : list[str]
+        Extrinsic parameters whose distribution at train time differs from their
+        prior (e.g. luminosity_distance under source-frame mass constraints). Their
+        mean and standard deviation are estimated by sampling through the transform.
 
     Returns
     -------
@@ -119,6 +137,9 @@ def get_standardization_dict(
     # luminosity_distance) in intrinsic parameters by the extrinsic ones
     mean = {**mean_intrinsic, **mean_extrinsic}
     std = {**std_intrinsic, **std_extrinsic}
+    for p in numerical_parameters:
+        mean.pop(p, None)
+        std.pop(p, None)
 
     # For all remaining parameters that require standardization, we use the transform
     # to sample these and estimate the mean and standard deviation numerically.
