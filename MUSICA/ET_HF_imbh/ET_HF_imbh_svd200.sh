@@ -26,7 +26,7 @@ conda activate $DATA/conda_envs/ET-DINGO
 mkdir -p /local/tpausch/ET_HF_imbh_svd200
 
 python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
-time dingo_train --settings_file train_settings.yaml --train_dir $DATA/models/ET_HF_imbh_svd200
+time dingo_train --settings_file train_settings_ET_HF_imbh_svd200.yaml --train_dir $DATA/models/ET_HF_imbh_svd200
 
 rm -rf /local/tpausch/ET_HF_imbh_svd200
 
