@@ -24,7 +24,8 @@ Four checks, from cheapest to most direct:
    Injection.from_posterior_model_metadata and the inference context do) must only
    produce samples that satisfy the constraint.
 
-A figure like the one in the original report is saved next to the model / settings,
+A figure of the training samples (detector-frame chirp mass and source-frame chirp
+mass vs redshift) is saved next to the model / settings,
 plus (with --num_snr > 0) a scatter plot of the optimal network SNR against redshift
 for a subset of the training samples, coloured by whether they satisfy the constraint.
 The SNRs use the polarizations stored in the waveform dataset (decompressed, as in
@@ -240,19 +241,15 @@ def check(
             print(f"SNR figure saved to {snr_plot_path}")
 
     if plot_path:
-        rows = [("training samples", z_train, params, m_train),
-                ("injection prior", z_prior, draws, m_prior)]
-        fig, axes = plt.subplots(2, 1 + len(limits), figsize=(5 * (1 + len(limits)), 8),
-                                 squeeze=False)
-        for (label, z, p, m_src), row in zip(rows, axes):
-            row[0].scatter(z, detector_frame_masses(p)["chirp_mass"], s=2, alpha=0.4)
-            row[0].set(title=f"{label}: detector-frame", xlabel="z",
-                       ylabel=r"$\mathcal{M}_\mathrm{det}$")
-            for ax, k in zip(row[1:], limits):
-                ax.scatter(z, m_src[k], s=2, alpha=0.4, color="C1")
-                for bound in limits[k].values():
-                    ax.axhline(bound, color="k", ls="--")
-                ax.set(title=f"{label}: {k}", xlabel="z", ylabel=k)
+        fig, (ax_det, ax_src) = plt.subplots(1, 2, figsize=(10, 4))
+        ax_det.scatter(z_train, detector_frame_masses(params)["chirp_mass"], s=2, alpha=0.4)
+        ax_det.set(title="training samples: detector-frame", xlabel="z",
+                   ylabel=r"$\mathcal{M}_\mathrm{det}$")
+        ax_src.scatter(z_train, m_train["chirp_mass_source"], s=2, alpha=0.4, color="C1")
+        for bound in limits["chirp_mass_source"].values():
+            ax_src.axhline(bound, color="k", ls="--")
+        ax_src.set(title="training samples: chirp_mass_source", xlabel="z",
+                   ylabel="chirp_mass_source")
         fig.tight_layout()
         fig.savefig(plot_path, dpi=120)
         print(f"Figure saved to {plot_path}")

@@ -1,6 +1,6 @@
 data:
-  waveform_dataset_path: /scratch/fs201368/tp41139/waveforms/waveform_dataset_ET_HF_imbh3.hdf5  # Contains intrinsic waveforms
-  #waveform_dataset_path: /scratch/tpausch/waveforms/waveform_dataset_ET_HF_imbh.hdf5  # Contains intrinsic waveforms
+  #waveform_dataset_path: /scratch/fs201368/tp41139/waveforms/waveform_dataset_ET_HF_imbh1.hdf5  # Contains intrinsic waveforms
+  waveform_dataset_path: /scratch/tpausch/waveforms/waveform_dataset_sourceframe_test.hdf5  # Contains intrinsic waveforms
   train_fraction: 0.95
   domain_update:
     f_min: 6.0
@@ -18,11 +18,8 @@ data:
     psi: default
     luminosity_distance: bilby.gw.prior.UniformComovingVolume(minimum=500.0, maximum=120_000.0, name='luminosity_distance')
   ref_time: 1126259462.391
-  chirp_prior_conditioning:
-    kernel:
-      chirp_mass: bilby.core.prior.Uniform(minimum=-50.0, maximum=50.0)
   inference_parameters:
-  - delta_chirp_mass
+  - chirp_mass
   - mass_ratio
   - chi_1
   - chi_2
@@ -47,9 +44,9 @@ model:
   posterior_model_type: normalizing_flow
   # kwargs for neural spline flow
   posterior_kwargs:
-    num_flow_steps: 30
+    num_flow_steps: 15
     base_transform_kwargs:
-      hidden_dim: 1024
+      hidden_dim: 256
       num_transform_blocks: 5
       activation: elu
       dropout_probability: 0.0
@@ -58,47 +55,44 @@ model:
       base_transform_type: rq-coupling
   # kwargs for embedding net
   embedding_kwargs:
-    output_dim: 128
-    hidden_dims: [1024, 1024, 1024, 1024, 1024, 1024,
-                  1024, 1024, 1024, 1024, 1024, 1024,
-                  512, 512, 512, 512, 512, 512,
-                  256, 256, 256, 256, 256, 256,
-                  128, 128, 128, 128, 128, 128 ]
+    output_dim: 256
+    hidden_dims: [1024, 1024, 1024, 
+                  512, 512, 512, 512, 
+                  256, 256, 256, 256 ]
     activation: elu
     dropout: 0.0
     batch_norm: True
     svd:
-      num_training_samples: 50000
-      num_validation_samples: 10000
+      num_training_samples: 500 #00
+      num_validation_samples: 100 #00
       size: 400
 
 training:
   stage_0:
-    epochs: 400
-    asd_dataset_path: /scratch/fs201368/tp41139/ASD/asds_ET_10km_2026a_HF_T8_f6_256.hdf5  # this should just contain a single fiducial ASD per detector for pretraining
-    #asd_dataset_path: /scratch/tpausch/ASD/asds_ET_10km_2026a_HF_T8_f6_256.hdf5 # this should just contain a single fiducial ASD per detector for pretraining
+    epochs: 1
+    #asd_dataset_path: /scratch/fs201368/tp41139/ASD/asds_ET_10km_2026a_HF_T8_f6_256.hdf5  # this should just contain a single fiducial ASD per detector for pretraining
+    asd_dataset_path: /scratch/tpausch/ASD/asds_ET_10km_2026a_HF_T8_f6_256.hdf5 # this should just contain a single fiducial ASD per detector for pretraining
     freeze_rb_layer: True
     optimizer:
       type: adam
-      lr: 4.0e-4
+      lr: 5.0e-5
       fused: True
     scheduler:
       type: cosine
       T_max: 400
-    batch_size: 16384 #8192
-    gradient_update_steps: 4
-    automatic_mixed_precision: True
+    batch_size: 2048 # 4096  #16384 #8192
+
 
 
 # Local settings for training that have no impact on the final trained network.
 local:
   device: cuda # Change this to 'cuda' for training on a GPU.
   float32_matmul_precision: high
-  num_workers: 38  # num_workers >0 does not work on Mac, see https://stackoverflow.com/questions/64772335/pytorch-w-parallelnative-cpp206
+  num_workers: 32  # num_workers >0 does not work on Mac, see https://stackoverflow.com/questions/64772335/pytorch-w-parallelnative-cpp206
   runtime_limits:
     max_time_per_run: 3600000
     max_epochs_per_run: 500
   checkpoint_epochs: 50
   leave_waveforms_on_disk: True
-  local_cache_path: /local/tpausch/ET_HF_imbh_var_50 # uncomment to avoid slow data loading during training due to network traffic on cluster
+  #local_cache_path: /local/tpausch/ET_HF_imbh # uncomment to avoid slow data loading during training due to network traffic on cluster
  

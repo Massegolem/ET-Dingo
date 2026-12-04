@@ -5,8 +5,8 @@ domain:
   delta_f: 0.125  # Expressions like 1.0/8.0 would require eval and are not supported
 
 waveform_generator:
-  approximant: IMRPhenomXPHM  #  IMRPhenomXPHM #SEOBNRv4PHM
-  f_ref: 20.0
+  approximant: IMRPhenomXHM  #  IMRPhenomXPHM not usefull for alligned spins
+  f_ref: 6.0
   #f_start: 6.0  # Optional setting useful for EOB waveforms. Overrides f_min when generating waveforms.
   spin_conversion_phase: 0.0
   

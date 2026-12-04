@@ -24,7 +24,12 @@ Four checks, from cheapest to most direct:
    Injection.from_posterior_model_metadata and the inference context do) must only
    produce samples that satisfy the constraint.
 
-A figure like the one in the original report is saved next to the model / settings.
+A figure like the one in the original report is saved next to the model / settings,
+plus (with --num_snr > 0) a scatter plot of the optimal network SNR against redshift
+for a subset of the training samples, coloured by whether they satisfy the constraint.
+The SNRs use the polarizations stored in the waveform dataset (decompressed, as in
+training), rescaled to the sampled distance and projected onto the detectors; no
+waveforms are generated.
 """
 
 import argparse
@@ -39,7 +44,10 @@ import numpy as np
 import yaml
 from bilby.gw.cosmology import get_cosmology
 
+from dingo.gw.domains import build_domain, build_domain_from_model_metadata
 from dingo.gw.gwutils import get_extrinsic_prior_dict
+from dingo.gw.injection import GWSignal
+from dingo.gw.noise.asd_dataset import ASDDataset
 from dingo.gw.prior import build_prior_with_defaults
 from dingo.gw.source_frame import detector_frame_masses
 from dingo.gw.training.train_builders import (
@@ -51,9 +59,22 @@ from dingo.gw.transforms import SampleExtrinsicParameters
 KEY = "source_frame_mass_constraints"
 
 
-def check(metadata: dict, num_samples: int = 20_000, seed: int = 0, plot_path=None):
+def check(
+    metadata: dict,
+    num_samples: int = 20_000,
+    seed: int = 0,
+    plot_path=None,
+    num_snr: int = 0,
+    asd_path=None,
+    snr_plot_path=None,
+):
     """Run all checks on model metadata (or a metadata-shaped dict built from train
-    settings). Returns True if the constraint is configured and applied."""
+    settings). Returns True if the constraint is configured and applied.
+
+    With num_snr > 0, also computes the optimal network SNR of the first num_snr
+    training samples from the dataset's stored polarizations (ASD: first entry of
+    asd_path, by default the stage_0 ASD dataset) and plots it against redshift to
+    snr_plot_path."""
     data = copy.deepcopy(metadata["train_settings"]["data"])
 
     # 1. Placement ----------------------------------------------------------------
@@ -129,9 +150,8 @@ def check(metadata: dict, num_samples: int = 20_000, seed: int = 0, plot_path=No
         get_extrinsic_prior_dict(data["extrinsic_prior"]),
         intended if applied else None,
     )
-    d_train = transform({"parameters": params})["extrinsic_parameters"][
-        "luminosity_distance"
-    ]
+    extrinsic_train = transform({"parameters": params})["extrinsic_parameters"]
+    d_train = extrinsic_train["luminosity_distance"]
     z_train, m_train = source_masses(params, d_train)
     bad_train = violations(m_train)
     print("3. Training samples (rebuilt training pipeline)")
@@ -158,6 +178,66 @@ def check(metadata: dict, num_samples: int = 20_000, seed: int = 0, plot_path=No
 
     ok = applied and not bad_train.any() and not bad_prior.any()
     print(f"\nVERDICT: constraint {'IS' if ok else 'is NOT'} applied.")
+
+    if num_snr > 0:
+        # Optimal SNR^2 = 4 df sum |h|^2 / S = sum |h / (asd * noise_std)|^2, i.e. the
+        # squared norm of the whitened, scaled signal. GWSignal is used only for its
+        # projection transforms (detector times, projection with rescaling from the
+        # dataset's fiducial distance, whitening); the polarizations come from the
+        # dataset, exactly as in training.
+        n = min(num_snr, len(d_train))
+        model_metadata = {**metadata, "train_settings": {
+            **metadata["train_settings"], "data": data}}
+        signal = GWSignal(
+            wfg_kwargs=metadata["dataset_settings"]["waveform_generator"],
+            wfg_domain=build_domain(metadata["dataset_settings"]["domain"]),
+            data_domain=build_domain_from_model_metadata(model_metadata),
+            ifo_list=data["detectors"],
+            t_ref=data["ref_time"],
+        )
+        asd_path = asd_path or metadata["train_settings"]["training"]["stage_0"][
+            "asd_dataset_path"
+        ]
+        asd_dataset = ASDDataset(
+            file_name=asd_path, domain_update=signal.data_domain.domain_dict
+        )
+        signal.asd = {k: v[0] for k, v in asd_dataset.asds.items()}
+        signal.whiten = True
+        asds = signal.asd
+        snr = np.empty(n)
+        for i in range(n):
+            item = wfd[int(idx[i])]
+            sample = {
+                "parameters": {k: float(v) for k, v in item["parameters"].items()},
+                "extrinsic_parameters": {
+                    k: float(v[i]) for k, v in extrinsic_train.items()
+                },
+                "waveform": item["waveform"],
+                "asds": asds,
+            }
+            whitened = signal.projection_transforms(sample)["waveform"]
+            snr[i] = np.sqrt(sum(np.sum(np.abs(w) ** 2) for w in whitened.values()))
+            if (i + 1) % 200 == 0:
+                print(f"   SNR {i + 1}/{n}")
+        print(f"5. Optimal network SNR of {n} training samples ({asd_path})")
+        print(f"   median {np.median(snr):.1f}, 5-95%: "
+              f"{np.percentile(snr, 5):.1f}-{np.percentile(snr, 95):.1f}")
+
+        if snr_plot_path:
+            fig, ax = plt.subplots(figsize=(7, 5))
+            ok_i = ~bad_train[:n]
+            ax.scatter(z_train[:n][ok_i], snr[ok_i], s=6, alpha=0.6,
+                       label="satisfies constraint")
+            if (~ok_i).any():
+                ax.scatter(z_train[:n][~ok_i], snr[~ok_i], s=6, alpha=0.6,
+                           color="C3", label="violates constraint")
+            ax.set(xlabel="Redshift $z$", ylabel="Optimal network SNR", yscale="log",
+                   title=f"Training samples ({n})")
+            ax.grid(alpha=0.3)
+            ax.legend()
+            fig.tight_layout()
+            fig.savefig(snr_plot_path, dpi=120)
+            print(f"SNR figure saved to {snr_plot_path}")
 
     if plot_path:
         rows = [("training samples", z_train, params, m_train),
@@ -186,6 +266,9 @@ def main():
     src.add_argument("--model", help="Trained model (.pt).")
     src.add_argument("--settings", help="train_settings.yaml (pre-training check).")
     parser.add_argument("--num_samples", type=int, default=20_000)
+    parser.add_argument("--num_snr", type=int, default=10000,
+                        help="Training samples to compute the SNR for (0: skip).")
+    parser.add_argument("--asd", help="ASD dataset for the SNR (default: stage_0 ASD).")
     args = parser.parse_args()
 
     if args.model:
@@ -206,7 +289,14 @@ def main():
         )
         metadata = {"dataset_settings": wfd.settings, "train_settings": train_settings}
         out = os.path.splitext(args.settings)[0] + "_source_frame_check.png"
-    check(metadata, num_samples=args.num_samples, plot_path=out)
+    check(
+        metadata,
+        num_samples=args.num_samples,
+        plot_path=out,
+        num_snr=args.num_snr,
+        asd_path=args.asd,
+        snr_plot_path=out.replace("_source_frame_check.png", "_snr_vs_z.png"),
+    )
 
 
 if __name__ == "__main__":

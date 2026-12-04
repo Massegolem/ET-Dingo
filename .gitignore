@@ -166,3 +166,6 @@ temporary_files/
 
 Catalogue_global_ordered.txtusefull_code/mass_range_test/Catalogue_global_ordered.txt
 usefull_code/mass_range_test/Catalogue_global_ordered.txt
+
+# Claude Code personal settings
+.claude/settings.local.json

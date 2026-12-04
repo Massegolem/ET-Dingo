@@ -337,7 +337,9 @@ class ChirpMassMatcher:
     # -- Chirp-Massen-Schaetzer ---------------------------------------------
     @torch.no_grad()
     def estimate(self, data: dict, asds: dict, temperature: float = 1.0,
-                 n_top: int = 5) -> dict:
+                 n_top: int = 5, min_sep: float = 0.05) -> dict:
+        """Mc-Schaetzer aus der Bank. top_templates: bestes Template der n_top besten
+        Mc-Gitterpunkte, die paarweise mindestens min_sep in log Mc auseinanderliegen."""
         rho2, logL = self.rho2(data, asds, return_logL=True)
         if not torch.isfinite(rho2).all():
             raise FloatingPointError(
@@ -368,11 +370,15 @@ class ChirpMassMatcher:
         mc_q = np.exp(np.interp([0.05, 0.5, 0.95], cdf, lax))
         mc_mean = float(np.exp(np.sum(post * lax)))
 
-        # bestes Template der n_top besten Mc-Gitterpunkte (Startpunkte fuer LocalRefiner)
-        top = []
-        for ii in np.argsort(prof)[::-1][:n_top]:
-            if not np.isfinite(prof[ii]):
+        # bestes Template der n_top besten, paarweise >= min_sep (in log Mc) getrennten
+        # Mc-Gitterpunkte -> Startpunkte fuer LocalRefiner in verschiedenen Moden
+        top, picked = [], []
+        for ii in np.argsort(prof)[::-1]:
+            if len(top) == n_top or not np.isfinite(prof[ii]):
                 break
+            if any(abs(lax[ii] - lax[jj]) < min_sep for jj in picked):
+                continue
+            picked.append(ii)
             sel = torch.nonzero(self.bank.mc_index == int(ii)).squeeze(1)
             jj = int(sel[torch.argmax(rho2[sel])])
             top.append((jj, float(rho2[jj])))
@@ -489,15 +495,17 @@ class LocalRefiner:
     n_starts     : max. Startpunkte (beste Templates der besten Mc-Gitterpunkte)
     restarts     : Nelder-Mead wird so oft vom eigenen Ergebnis neu gestartet (frischer
                    Simplex); verhindert vorzeitiges Festlaufen entlang der Mc-q-Entartung
-    start_drho2  : Startpunkte mit rho2 < rho2_best - start_drho2 werden uebersprungen
+    start_drho2  : Startpunkte mit rho2 < rho2_best - start_drho2 werden uebersprungen.
+                   Default inf: bei hohem SNR liegen Bank-rho2 verschiedener Moden wegen
+                   der groben Bank um Hunderte auseinander, die richtige Mode oft nicht vorn.
     fatol        : Abbruch, wenn sich rho^2 im Simplex um weniger aendert (rho^2-Einheiten;
                    0.05 ist fein genug; das Ergebnis haengt kaum davon ab)
     fit_theta    : theta_jn mitoptimieren (bei Higher Modes/XPHM wichtig, ~30 % teurer)
     fit_phase    : Referenzphase mitoptimieren (bei Higher Modes noetig, sonst harmlos)
     """
 
-    def __init__(self, matcher: ChirpMassMatcher, generate_h0, n_starts: int = 2,
-                 start_drho2: float = 30.0, maxiter: int = 300, fatol: float = 0.05,
+    def __init__(self, matcher: ChirpMassMatcher, generate_h0, n_starts: int = 4,
+                 start_drho2: float = np.inf, maxiter: int = 300, fatol: float = 0.05,
                  xatol: float = 1e-3, restarts: int = 3, q_min: float = None,
                  chi_max: float = 0.9, fit_phase: bool = True, fit_theta: bool = True):
         self.m, self.gen = matcher, generate_h0
