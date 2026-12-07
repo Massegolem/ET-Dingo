@@ -13,7 +13,7 @@ data:
     geocent_time: bilby.core.prior.Uniform(minimum=-0.10, maximum=0.10, name='geocent_time')
     psi: default
     luminosity_distance: bilby.gw.prior.UniformComovingVolume(minimum=500.0, maximum=120_000.0, name='luminosity_distance')
-    source_frame_mass_constraints:  # data-level key, NOT inside extrinsic_prior
+  source_frame_mass_constraints:  # data-level key, NOT inside extrinsic_prior
     chirp_mass_source:
       maximum: 250.0
   ref_time: 1126259462.391

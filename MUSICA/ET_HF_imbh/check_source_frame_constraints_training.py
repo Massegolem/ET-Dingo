@@ -41,6 +41,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+
+plt.rcParams.update({"axes.labelsize": 15, "xtick.labelsize": 15, "ytick.labelsize": 15})
 import numpy as np
 import yaml
 from bilby.gw.cosmology import get_cosmology
@@ -237,21 +239,21 @@ def check(
             ax.grid(alpha=0.3)
             ax.legend()
             fig.tight_layout()
-            fig.savefig(snr_plot_path, dpi=120)
+            fig.savefig(snr_plot_path)
             print(f"SNR figure saved to {snr_plot_path}")
 
     if plot_path:
         fig, (ax_det, ax_src) = plt.subplots(1, 2, figsize=(10, 4))
         ax_det.scatter(z_train, detector_frame_masses(params)["chirp_mass"], s=2, alpha=0.4)
         ax_det.set(title="training samples: detector-frame", xlabel="z",
-                   ylabel=r"$\mathcal{M}_\mathrm{det}$")
+                   ylabel=r"$\mathcal{M}_\mathrm{detector}$")
         ax_src.scatter(z_train, m_train["chirp_mass_source"], s=2, alpha=0.4, color="C1")
         for bound in limits["chirp_mass_source"].values():
             ax_src.axhline(bound, color="k", ls="--")
-        ax_src.set(title="training samples: chirp_mass_source", xlabel="z",
-                   ylabel="chirp_mass_source")
+        ax_src.set(title="training samples: source-frame", xlabel="z",
+                   ylabel=r"$\mathcal{M}_\mathrm{source}$")
         fig.tight_layout()
-        fig.savefig(plot_path, dpi=120)
+        fig.savefig(plot_path)
         print(f"Figure saved to {plot_path}")
     return ok
 
@@ -274,7 +276,7 @@ def main():
         metadata = torch.load(args.model, map_location="cpu", weights_only=False)[
             "metadata"
         ]
-        out = os.path.splitext(args.model)[0] + "_source_frame_check.png"
+        out = os.path.splitext(args.model)[0] + "_source_frame_check.svg"
     else:
         with open(args.settings) as f:
             train_settings = yaml.safe_load(f)
@@ -285,14 +287,14 @@ def main():
             leave_waveforms_on_disk=True,
         )
         metadata = {"dataset_settings": wfd.settings, "train_settings": train_settings}
-        out = os.path.splitext(args.settings)[0] + "_source_frame_check.png"
+        out = os.path.splitext(args.settings)[0] + "_source_frame_check.svg"
     check(
         metadata,
         num_samples=args.num_samples,
         plot_path=out,
         num_snr=args.num_snr,
         asd_path=args.asd,
-        snr_plot_path=out.replace("_source_frame_check.png", "_snr_vs_z.png"),
+        snr_plot_path=out.replace("_source_frame_check.svg", "_snr_vs_z.svg"),
     )
 
 
