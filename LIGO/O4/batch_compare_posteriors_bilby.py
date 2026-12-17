@@ -533,7 +533,7 @@ if __name__ == "__main__":
     DINGO_BASE = "/home/tpausch/ET-Dingo/LIGO/O4/T4"   # contains outdir_GW*/result/
     BILBY_BASE = DINGO_BASE                             # contains outdir_bilby_GW*/result/
     GWTC_DIR = "/scratch/tpausch/zenodo"
-    OUTPUT_DIR = "/home/tpausch/ET-Dingo/LIGO/O4/T4/compare_results/bilby"
+    OUTPUT_DIR = "/home/tpausch/ET-Dingo/LIGO/O4/PhD"   #T4/compare_results/bilby"
     # ---------------------------------------------------------------------
 
     # GWTC-2.1 / GWTC-3 ship two files per event: "nocosmo" or "cosmo".
@@ -558,8 +558,9 @@ if __name__ == "__main__":
     # event if not present in all datasets -- see params_dropped in summary.csv)
     PARAMS_WANTED = [
         "chirp_mass", "mass_ratio", "mass_1", "mass_2",
-        "chi_eff", "theta_jn", "phase",
-        "ra", "dec", "psi", "luminosity_distance",
+        #"chi_eff", "theta_jn", "phase",
+        #"ra", "dec", "psi", 
+        "luminosity_distance",
     ]
 
     batch_compare(DINGO_BASE, GWTC_DIR, OUTPUT_DIR,

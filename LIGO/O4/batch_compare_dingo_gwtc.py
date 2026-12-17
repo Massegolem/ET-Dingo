@@ -608,8 +608,9 @@ if __name__ == "__main__":
     # event if not present in ALL plotted datasets -- see params_dropped in summary.csv)
     PARAMS_WANTED = [
         "chirp_mass", "mass_ratio", "mass_1", "mass_2",
-        "chi_eff", "theta_jn", "phase",
-        "ra", "dec", "psi", "luminosity_distance",
+        #"chi_eff", "theta_jn", "phase",
+        #"ra", "dec", "psi", 
+        "luminosity_distance",
     ]
 
     batch_compare(DINGO_RUNS, GWTC_DIR, OUTPUT_DIR,
